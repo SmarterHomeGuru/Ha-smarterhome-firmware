@@ -4,7 +4,7 @@ from datetime import timedelta
 
 DOMAIN = "smarterhome_firmware"
 NAME = "SmarterHome Firmware"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 CATALOG_URL = "https://www.smarterhome.guru/api/firmware-catalog.json"
 CATALOG_SCHEMA = 1

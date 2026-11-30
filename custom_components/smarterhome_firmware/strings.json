@@ -20,12 +20,5 @@
         }
       }
     }
-  },
-  "entity": {
-    "update": {
-      "firmware": {
-        "name": "SmarterHome firmware"
-      }
-    }
   }
 }
