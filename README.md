@@ -8,6 +8,10 @@ SmarterHome Firmware adds a **firmware update entity** to each device that Home 
 knows and the tracker covers. It shows up in **Settings → Updates** and on the device page, with
 release notes, owner reports ("worked fine" / "had problems") and a link to the version history.
 
+Each entity is named after the device it tracks, so a Tapo C310 called "Tapo C310" in Home Assistant
+gets **SmarterHome Firmware Tapo C310** (`update.smarterhome_firmware_tapo_c310`). Rename the device
+and the entity's name follows; the entity id stays put, as everywhere in Home Assistant.
+
 It **never installs anything**. Update with the maker's app or the device's own integration, as usual.
 
 ## What it covers
@@ -71,3 +75,11 @@ limit it to releases with reported problems.
 
 Open an issue with the manufacturer and model from the diagnostics file. Brands are added to the
 tracker over time.
+
+## Changes
+
+- **0.2.0:** entities are named after their device ("SmarterHome Firmware Tapo C310",
+  `update.smarterhome_firmware_tapo_c310`). Entity ids that 0.1.0 generated are renamed once on
+  upgrade; ids you changed yourself are left alone. Automations that named an old 0.1.0 entity id
+  need the new one.
+- **0.1.0:** first release.

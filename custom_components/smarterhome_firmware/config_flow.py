@@ -15,6 +15,7 @@ class SmarterHomeFirmwareConfigFlow(ConfigFlow, domain=DOMAIN):
     """Add the integration."""
 
     VERSION = 1
+    MINOR_VERSION = 2  # 1.2: entity ids named after the tracked device (see __init__.async_migrate_entry)
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         await self.async_set_unique_id(DOMAIN)

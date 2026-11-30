@@ -19,12 +19,28 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import SmarterHomeConfigEntry
-from .const import ATTRIBUTION, CONF_INCLUDE_BETA, CONF_SKIP_COVERED, DEFAULT_INCLUDE_BETA, DEFAULT_SKIP_COVERED, DOMAIN
+from .const import ATTRIBUTION, CONF_INCLUDE_BETA, CONF_SKIP_COVERED, DEFAULT_INCLUDE_BETA, DEFAULT_SKIP_COVERED, DOMAIN, NAME
 from .coordinator import CatalogCoordinator
 from .matcher import HaDevice, Match, Matcher
 from .versions import compare, installed_from_sw_version
 
 SUMMARY_MAX = 255
+
+
+def device_label(device: dr.DeviceEntry | None, fallback: str | None = None) -> str | None:
+    """What the owner calls the tracked device: their own name for it, else its model."""
+    if device is None:
+        return fallback
+    for candidate in (device.name_by_user, device.name, device.model, device.model_id):
+        if candidate and candidate.strip() and candidate.strip() != NAME:
+            return candidate.strip()
+    return fallback
+
+
+def entity_name(device: dr.DeviceEntry | None, fallback: str | None = None) -> str:
+    """'SmarterHome Firmware Tapo C310': our name first, so every entity sorts and searches together."""
+    label = device_label(device, fallback)
+    return f"{NAME} {label}" if label else NAME
 
 
 def ha_devices(hass: HomeAssistant, own_entry_id: str) -> list[HaDevice]:
@@ -91,6 +107,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmarterHomeConfigEntry, 
                 new.append(entity)
             elif entity.match.key != m.key:
                 entity.set_match(m)
+            elif entity.hass is not None and entity.entity_id and (st := hass.states.get(entity.entity_id)) and st.name != entity.name:
+                entity.async_write_ha_state()  # the device was renamed
         if new:
             async_add_entities(new)
 
@@ -116,8 +134,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmarterHomeConfigEntry, 
 class FirmwareUpdateEntity(CoordinatorEntity[CatalogCoordinator], UpdateEntity):
     """Latest firmware for one device, with notes and owner reports."""
 
-    _attr_has_entity_name = True
-    _attr_translation_key = "firmware"
+    # The entity is named after the device it tracks ("SmarterHome Firmware Tapo C310",
+    # update.smarterhome_firmware_tapo_c310) rather than the device-name prefix HA would add.
+    _attr_has_entity_name = False
     _attr_supported_features = UpdateEntityFeature.RELEASE_NOTES
     _attr_attribution = ATTRIBUTION
 
@@ -136,6 +155,11 @@ class FirmwareUpdateEntity(CoordinatorEntity[CatalogCoordinator], UpdateEntity):
         self.async_write_ha_state()
 
     # ------------------------------------------------------------------ data
+
+    @property
+    def name(self) -> str:
+        e = self._entry_data
+        return entity_name(dr.async_get(self.coordinator.hass).async_get(self.match.device_id), e["name"] if e else None)
 
     @property
     def _entry_data(self) -> dict[str, Any] | None:
