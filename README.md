@@ -47,12 +47,26 @@ https://www.smarterhome.guru/terms#firmware-data. The integration's code is MIT 
 
 ## Install
 
-With [HACS](https://hacs.xyz): HACS → ⋮ → Custom repositories → add
-`https://github.com/SmarterHomeGuru/ha-smarterhome-firmware` (type Integration) → install
-**SmarterHome Firmware** → restart Home Assistant → Settings → Devices & services → Add
-integration → SmarterHome Firmware.
+[![Open your Home Assistant instance and open this repository in the Marketplace (or HACS).](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=SmarterHomeGuru&repository=ha-smarterhome-firmware&category=integration)
 
-Manual: copy `custom_components/smarterhome_firmware` into your `config/custom_components/` and restart.
+The button opens this repository in your Home Assistant: in the **Marketplace** on 2026.11 and
+newer, or in HACS on older versions. Select **Install**, restart Home Assistant when asked, then add it:
+
+[![Open your Home Assistant instance and start setting up SmarterHome Firmware.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=smarterhome_firmware)
+
+Without the buttons:
+
+- **Home Assistant 2026.11 and newer** (HACS is built in as the Marketplace): Settings →
+  Marketplace → **Add from link** → enter `SmarterHomeGuru/ha-smarterhome-firmware` → Add → open
+  **SmarterHome Firmware** → Install. Adding a repository by link asks you to connect GitHub once.
+  Restart when asked (Settings → System → Repairs), then Settings → Devices & services → Add
+  integration → SmarterHome Firmware.
+- **Home Assistant 2026.10 and older, with [HACS](https://hacs.xyz)**: HACS → ⋮ → Custom
+  repositories → add `https://github.com/SmarterHomeGuru/ha-smarterhome-firmware` (type
+  Integration) → install **SmarterHome Firmware** → restart → Settings → Devices & services →
+  Add integration → SmarterHome Firmware.
+- **Manual**: copy `custom_components/smarterhome_firmware` into your `config/custom_components/`
+  and restart.
 
 ### Options
 
