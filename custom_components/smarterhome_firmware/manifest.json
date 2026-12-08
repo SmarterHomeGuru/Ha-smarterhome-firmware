@@ -1,6 +1,7 @@
 {
   "domain": "smarterhome_firmware",
   "name": "SmarterHome Firmware",
+  "categories": ["computers_network.monitoring"],
   "codeowners": ["@rdiamondbww"],
   "config_flow": true,
   "dependencies": [],
