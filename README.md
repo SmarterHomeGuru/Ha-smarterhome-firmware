@@ -8,9 +8,11 @@ SmarterHome Firmware adds a **firmware update entity** to each device that Home 
 knows and the tracker covers. It shows up in **Settings → Updates** and on the device page, with
 release notes, owner reports ("worked fine" / "had problems") and a link to the version history.
 
-Each entity is named after the device it tracks, so a Tapo C310 called "Tapo C310" in Home Assistant
-gets **SmarterHome Firmware Tapo C310** (`update.smarterhome_firmware_tapo_c310`). Rename the device
-and the entity's name follows; the entity id stays put, as everywhere in Home Assistant.
+Each entity is named after the device it tracks. On Home Assistant 2026.8 and later, which always
+puts the device name first, a Tapo C310 called "Tapo C310" gets **Tapo C310 SmarterHome Firmware**
+(`update.tapo_c310_smarterhome_firmware`). On earlier versions it is **SmarterHome Firmware Tapo C310**
+(`update.smarterhome_firmware_tapo_c310`). Rename the device and the entity's name follows; the entity
+id stays put, as everywhere in Home Assistant.
 
 It **never installs anything**. Update with the maker's app or the device's own integration, as usual.
 
@@ -92,6 +94,12 @@ tracker over time.
 
 ## Changes
 
+- **0.2.1:** fixes from the Marketplace review: devices that appear while Home Assistant is starting
+  now get their firmware entity right away (the startup listener runs on the event loop), and the
+  device-change debouncer logs properly. Also for Home Assistant 2026.8 and later, where a device
+  belongs to one integration: entities now sit on the tracked device itself instead of on an empty
+  copy of it, the copies 0.2.0 made are removed on upgrade (entity ids stay), and names follow Home
+  Assistant's own style ("Tapo C310 SmarterHome Firmware").
 - **0.2.0:** entities are named after their device ("SmarterHome Firmware Tapo C310",
   `update.smarterhome_firmware_tapo_c310`). Entity ids that 0.1.0 generated are renamed once on
   upgrade; ids you changed yourself are left alone. Automations that named an old 0.1.0 entity id

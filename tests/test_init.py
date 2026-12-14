@@ -3,8 +3,8 @@
 import json
 from pathlib import Path
 
-from homeassistant.const import STATE_OFF, STATE_ON
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, STATE_OFF, STATE_ON
+from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -126,3 +126,17 @@ async def test_config_flow(hass: HomeAssistant, aioclient_mock) -> None:
     await hass.async_block_till_done()
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert result["type"] == "abort"
+
+
+async def test_devices_added_during_startup(hass: HomeAssistant, aioclient_mock) -> None:
+    """A device that shows up while HA is starting gets its entity once HA has started."""
+    hass.set_state(CoreState.starting)
+    await setup(hass, aioclient_mock)
+    porch = add_device(hass, "shelly", "a", manufacturer="Shelly", model="Shelly Plus 1PM", model_id="SNSW-001P16EU", sw_version="1.4.4", name="Porch light")
+    await hass.async_block_till_done()
+    assert not [e for e in er.async_entries_for_device(er.async_get(hass), porch.id) if e.platform == DOMAIN]
+
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
+    assert update_entity_for(hass, porch) is not None

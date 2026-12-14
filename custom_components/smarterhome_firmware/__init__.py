@@ -65,4 +65,42 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 _LOGGER.info("Renaming %s to %s", reg_entry.entity_id, new_id)
                 ent_reg.async_update_entity(reg_entry.entity_id, new_entity_id=new_id)
         hass.config_entries.async_update_entry(entry, minor_version=2)
+    if entry.minor_version < 3:
+        from .update import SINGLE_OWNER_DEVICES  # noqa: PLC0415
+
+        if SINGLE_OWNER_DEVICES:
+            _move_off_stray_devices(hass, entry)
+        hass.config_entries.async_update_entry(entry, minor_version=3)
     return True
+
+
+def _move_off_stray_devices(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Undo what 0.2.0 did on HA 2026.8+: a second, empty device under our entry for each tracked device.
+
+    0.2.0 attached its entities by repeating the tracked device's identifiers. Since HA 2026.8 a device
+    belongs to one config entry, so that created a copy owned by this integration. Point our entities back
+    at the real device and remove the copies. This integration never owns devices of its own.
+    """
+    ent_reg, dev_reg = er.async_get(hass), dr.async_get(hass)
+    strays = dr.async_entries_for_config_entry(dev_reg, entry.entry_id)
+    if not strays:
+        return
+    others = [d for d in all_devices(dev_reg) if d.config_entry_id != entry.entry_id]
+    for stray in strays:
+        real = next(
+            (d for d in others if (d.identifiers & stray.identifiers) or (d.connections & stray.connections)),
+            None,
+        )
+        for reg_entry in er.async_entries_for_device(ent_reg, stray.id, include_disabled_entities=True):
+            if reg_entry.config_entry_id == entry.entry_id:
+                ent_reg.async_update_entity(reg_entry.entity_id, device_id=real.id if real else None)
+        _LOGGER.info("Removing duplicate device %s (tracked device: %s)", stray.id, real.id if real else "gone")
+        dev_reg.async_remove_device(stray.id)
+
+
+def all_devices(dev_reg: dr.DeviceRegistry) -> list[dr.DeviceEntry]:
+    """Every device entry (newer registries iterate entries, older ones are id-keyed mappings)."""
+    items = list(dev_reg.devices)
+    if items and isinstance(items[0], str):
+        return [dev_reg.devices[i] for i in items]
+    return items
