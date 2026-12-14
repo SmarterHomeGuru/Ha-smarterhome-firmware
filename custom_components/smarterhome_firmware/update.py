@@ -6,6 +6,7 @@ or the device's own integration.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
@@ -18,11 +19,13 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from . import SmarterHomeConfigEntry
+from . import SmarterHomeConfigEntry, all_devices
 from .const import ATTRIBUTION, CONF_INCLUDE_BETA, CONF_SKIP_COVERED, DEFAULT_INCLUDE_BETA, DEFAULT_SKIP_COVERED, DOMAIN, NAME
 from .coordinator import CatalogCoordinator
 from .matcher import HaDevice, Match, Matcher
 from .versions import compare, installed_from_sw_version
+
+_LOGGER = logging.getLogger(__name__)
 
 SUMMARY_MAX = 255
 
@@ -43,14 +46,27 @@ def entity_name(device: dr.DeviceEntry | None, fallback: str | None = None) -> s
     return f"{NAME} {label}" if label else NAME
 
 
+# Home Assistant 2026.8 gave each device a single config entry (DeviceEntry.config_entry_id). From then
+# on an entity joins another integration's device through entity.device_entry, not a device_info that
+# repeats its identifiers (which now creates a second device under our entry).
+SINGLE_OWNER_DEVICES = any(a.name == "config_entry_id" for a in getattr(dr.DeviceEntry, "__attrs_attrs__", ()))
+
+
+def device_entry_ids(device: dr.DeviceEntry) -> list[str]:
+    """The config entries a device belongs to, on either device model."""
+    if SINGLE_OWNER_DEVICES:
+        return [device.config_entry_id] if device.config_entry_id else []
+    return list(device.config_entries)
+
+
 def ha_devices(hass: HomeAssistant, own_entry_id: str) -> list[HaDevice]:
     """Every device in the registry with a firmware version, as the matcher wants it."""
     entries = {e.entry_id: e.domain for e in hass.config_entries.async_entries()}
     out = []
-    for device in dr.async_get(hass).devices.values():
+    for device in all_devices(dr.async_get(hass)):
         if not device.sw_version or device.disabled_by is not None:
             continue
-        domains = [entries[i] for i in device.config_entries if i in entries and i != own_entry_id]
+        domains = [entries[i] for i in device_entry_ids(device) if i in entries and i != own_entry_id]
         if not domains:
             continue
         out.append(
@@ -107,7 +123,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmarterHomeConfigEntry, 
                 new.append(entity)
             elif entity.match.key != m.key:
                 entity.set_match(m)
-            elif entity.hass is not None and entity.entity_id and (st := hass.states.get(entity.entity_id)) and st.name != entity.name:
+            elif (
+                not SINGLE_OWNER_DEVICES  # newer HA puts the device name in the entity name itself
+                and entity.hass is not None
+                and entity.entity_id
+                and (st := hass.states.get(entity.entity_id))
+                and st.name != entity.name
+            ):
                 entity.async_write_ha_state()  # the device was renamed
         if new:
             async_add_entities(new)
@@ -115,7 +137,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmarterHomeConfigEntry, 
     async def _debounced_sync() -> None:
         sync()
 
-    debouncer = Debouncer(hass, None, cooldown=10, immediate=False, function=_debounced_sync)  # type: ignore[arg-type]
+    debouncer = Debouncer(hass, _LOGGER, cooldown=10, immediate=False, function=_debounced_sync)
 
     @callback
     def on_registry_change(_event: Event) -> None:
@@ -128,14 +150,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmarterHomeConfigEntry, 
     entry.async_on_unload(debouncer.async_shutdown)
     if hass.state is not CoreState.running:
         # Other integrations may still be adding devices at startup.
-        entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, lambda _e: sync()))
+        # A @callback so it runs on the event loop (a plain lambda would run in a worker thread).
+        @callback
+        def on_started(_event: Event) -> None:
+            sync()
+
+        entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, on_started))
 
 
 class FirmwareUpdateEntity(CoordinatorEntity[CatalogCoordinator], UpdateEntity):
     """Latest firmware for one device, with notes and owner reports."""
 
-    # The entity is named after the device it tracks ("SmarterHome Firmware Tapo C310",
-    # update.smarterhome_firmware_tapo_c310) rather than the device-name prefix HA would add.
+    # Before HA 2026.8 the entity is named after the device it tracks ("SmarterHome Firmware Tapo C310",
+    # update.smarterhome_firmware_tapo_c310) rather than the device-name prefix HA would add. From 2026.8
+    # HA always puts the device name first for an entity on a device, so there we use HA's own naming:
+    # "Tapo C310 SmarterHome Firmware". Entity ids already in the registry keep their ids.
     _attr_has_entity_name = False
     _attr_supported_features = UpdateEntityFeature.RELEASE_NOTES
     _attr_attribution = ATTRIBUTION
@@ -148,7 +177,13 @@ class FirmwareUpdateEntity(CoordinatorEntity[CatalogCoordinator], UpdateEntity):
         device = dr.async_get(coordinator.hass).async_get(match.device_id)
         # Attach to the existing device (shown on its page), never create a new one.
         if device is not None:
-            self._attr_device_info = DeviceInfo(identifiers=device.identifiers, connections=device.connections)
+            if SINGLE_OWNER_DEVICES:
+                self.device_entry = device
+                # HA puts the device's name first; a device with no real name of its own keeps ours.
+                shown = (device.name_by_user or device.name or "").strip()
+                self._attr_has_entity_name = bool(shown) and shown != NAME
+            else:
+                self._attr_device_info = DeviceInfo(identifiers=device.identifiers, connections=device.connections)
 
     def set_match(self, match: Match) -> None:
         self.match = match
@@ -158,6 +193,8 @@ class FirmwareUpdateEntity(CoordinatorEntity[CatalogCoordinator], UpdateEntity):
 
     @property
     def name(self) -> str:
+        if self.has_entity_name:
+            return NAME  # HA adds the device name in front
         e = self._entry_data
         return entity_name(dr.async_get(self.coordinator.hass).async_get(self.match.device_id), e["name"] if e else None)
 
@@ -189,7 +226,7 @@ class FirmwareUpdateEntity(CoordinatorEntity[CatalogCoordinator], UpdateEntity):
         if device is None:
             return None
         entries = {e.entry_id: e.domain for e in self.hass.config_entries.async_entries()}
-        for entry_id in device.config_entries:
+        for entry_id in device_entry_ids(device):
             if entry_id in entries and entries[entry_id] != DOMAIN:
                 return entries[entry_id]
         return None
